@@ -49,6 +49,20 @@ jobs:
     - name: Checkout
       uses: actions/checkout@v4
 
+    - name: Normalize line endings (CRLF -> LF)
+      run: |
+        find "$GITHUB_WORKSPACE" -path "$GITHUB_WORKSPACE/.git" -prune -o -type f \
+          \( -name '*.sh' -o -name '*.config' -o -name '*.yml' -o -name '*.yaml' \
+             -o -name '*.list' -o -name '*.json' -o -name '*.conf' \
+             -o -path "$GITHUB_WORKSPACE/files/*" \) \
+          -exec sed -i 's/\r$//' {} +
+        if grep -rlI $'\r' "$GITHUB_WORKSPACE" --exclude-dir=.git >/dev/null 2>&1; then
+          echo "::warning::以下文件仍含 CRLF："
+          grep -rlI $'\r' "$GITHUB_WORKSPACE" --exclude-dir=.git || true
+        else
+          echo "✅ 全部脚本/配置均为 LF 换行"
+        fi
+
     - name: Initialization environment
       env:
         DEBIAN_FRONTEND: noninteractive
