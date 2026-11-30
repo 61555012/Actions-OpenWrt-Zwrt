@@ -3,6 +3,19 @@
 # 目标: 拉取最新 Argon 主题(v3.2.0) + 主题设置, 设置 centered + Bing 壁纸
 set -e
 
+echo "==== [diy-part2] 关闭内核 GRE/ERSPAN，避免 erspan0 被创建 ====="
+KC=target/linux/zte/zx279133/config-7.3
+if [ -f "$KC" ]; then
+  sed -i \
+    -e 's/^CONFIG_NET_IPGRE=m$/# CONFIG_NET_IPGRE is not set/' \
+    -e 's/^CONFIG_NET_IPGRE_DEMUX=m$/# CONFIG_NET_IPGRE_DEMUX is not set/' \
+    -e 's/^CONFIG_IPV6_GRE=m$/# CONFIG_IPV6_GRE is not set/' \
+    "$KC"
+  echo "    $KC: GRE/ERSPAN 内核模块已关闭"
+else
+  echo "    [警告] 未找到 $KC"
+fi
+
 echo "==== [diy-part2] Argon: 拉取最新主题 + 主题设置 ====="
 ARGON_REPO=https://github.com/jerrykuku/luci-theme-argon
 ARGON_REF=v3.2.0
