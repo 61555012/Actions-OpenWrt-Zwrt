@@ -1,0 +1,17 @@
+# OpenWrt / ImmortalWrt 25.12 apk 软件源（aarch64_cortex-a53）
+#
+# 重要：apk 的源必须直接指向 packages.adb 文件。
+# 如果写成目录（.../packages/aarch64_cortex-a53/base），apk 会自动再拼一层
+# <源>/aarch64_cortex-a53/APKINDEX.tar.gz，结果是 404，
+# 表现为 wget: exited with error 8 / unexpected end of file。
+#
+# 目标机型专用源（下面是注释状态，公共镜像上没有这些 target）：
+# 自建源后才可启用，否则每次 apk update 都会报错。
+# https://mirrors.vsean.net/openwrt/releases/25.12.1/targets/zte/zx279133/packages/packages.adb
+# https://mirrors.vsean.net/openwrt/releases/25.12.1/targets/zte/zx279133/kmods/packages.adb
+
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/base/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/luci/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/packages/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/routing/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/telephony/packages.adb
