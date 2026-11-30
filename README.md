@@ -24,8 +24,10 @@
 | 主题 | Argon **v3.2.0**（最新 release）+ `luci-app-argon-config` 主题设置 |
 | 主题默认值 | 登录页样式 `centered`、在线壁纸来源 `bing` |
 | WireGuard | 全部取消勾选（`kmod-wireguard` / `luci-proto-wireguard` / `wireguard-tools` 等） |
-| erspan0 | 关闭 GRE/ERSPAN 相关包，并用 `files/etc/uci-defaults/99-remove-erspan0` 兜底删除 |
-| apk 源 | `files/etc/apk/repositories` 中注释掉 404 的 `targets/zte/zx279133/packages` 行 |
+| erspan0 | **源码级关闭**：`diy-part1.sh` 把 `target/linux/zte/zx279133/config-*` 里的 `CONFIG_NET_IPGRE` / `CONFIG_NET_IPGRE_DEMUX` / `CONFIG_IPV6_GRE` 置为 `not set`，不编译 `ip_gre`/`ip6_gre`，不再出现 `erspan0`；不使用任何开机脚本 |
+| CPU 性能调节 | 移除 `cpufreq` 与 `luci-app-cpufreq`（配置 + 工作流断言双重保证） |
+| 包签名校验 | 关闭：`files/etc/apk/config` 写入 `allow-untrusted`；`files/etc/opkg.conf` 写入 `option check_signature 0` |
+| apk 源 | `files/etc/apk/repositories.d/distfeeds.list` 每条源**直接指向 `packages.adb`**（写成目录会被 apk 再拼 `<arch>/APKINDEX.tar.gz` → 404）；不存在的 `targets/zte/zx279133` 源已注释 |
 | files/ | 仓库根目录 `files/` 在构建时合并进 `openwrt/files/`，**随固件编译** |
 | 工具链缓存 | `actions/cache` + Release(`toolchain-cache`) 双级缓存；另有 dl / ccache 缓存 |
 | 发布 | 编译成功后固件上传到本仓库 Releases |
@@ -38,8 +40,9 @@ configs/zte/zx279133/f7005mv3.config       # 编译配置
 diy/zte/zx279133/diy-part1.sh              # feeds update 前
 diy/zte/zx279133/diy-part2.sh              # feeds update 后 / install 前（Argon）
 files/                                     # 直接编译进固件
-  etc/apk/repositories                     # 注释掉失效源
-  etc/uci-defaults/99-remove-erspan0       # 删除 erspan0
+  etc/apk/repositories.d/distfeeds.list    # apk 源（必须 packages.adb 结尾）
+  etc/apk/config                           # allow-untrusted（关闭签名校验）
+  etc/opkg.conf                            # option check_signature 0（旧 opkg 固件）
   etc/config/{network,firewall,pon}
   etc/shadow
 ```
