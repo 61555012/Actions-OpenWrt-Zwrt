@@ -323,6 +323,7 @@ jobs:
       if: success() && env.UPLOAD_RELEASE == 'true'
       run: |
         echo "release_tag=${DEVICE_NAME}${DEVICE_SUFFIX}-$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+        echo "status=success" >> $GITHUB_OUTPUT
         {
           echo "## ZTE F7005MV3 固件 (fxfall/ZWRT 25.12.1)"
           echo ""
@@ -339,7 +340,7 @@ jobs:
 
     - name: Upload firmware to release
       uses: softprops/action-gh-release@v2
-      if: success() && steps.tag.outputs.status == 'success'
+      if: success() && steps.organize.outputs.status == 'success' && steps.tag.outputs.status == 'success'
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       with:
