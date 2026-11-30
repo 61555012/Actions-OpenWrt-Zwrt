@@ -1,0 +1,23 @@
+#!/bin/sh
+# 首次启动时删除残留的 erspan0 接口/设备，避免 LuCI 设备列表出现无效接口。
+# ZWRT 编译配置已关闭 GRE/ERSPAN 包，此脚本仅做兜底清理。
+
+[ -x /sbin/uci ] || exit 0
+
+# 删除 network 里任何指向 erspan0 的 interface/device 段
+uci -q show network | grep -E '=erspan0$' | sed -E 's/^network\.([^.]+)\..*/\1/' | sort -u | while read -r section; do
+    [ -n "$section" ] && uci -q delete "network.$section"
+done
+
+# 按 device 名显式清理
+for s in $(uci -q show network 2>/dev/null | sed -nE 's/^network\.([^.]+)\.device=erspan0$/\1/p'); do
+    uci -q delete "network.$s"
+done
+for s in $(uci -q show network 2>/dev/null | sed -nE 's/^network\.([^.]+)\.name=erspan0$/\1/p'); do
+    uci -q delete "network.$s"
+done
+
+uci -q commit network 2>/dev/null || true
+# 立刻从内核移除，若接口不存在则忽略
+ip link del erspan0 2>/dev/null || true
+exit 0
