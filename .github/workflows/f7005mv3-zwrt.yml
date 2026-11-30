@@ -94,6 +94,7 @@ jobs:
         mkdir -p openwrt/files
         if [ -d files ]; then
           cp -a files/. openwrt/files/
+          chmod +x openwrt/files/etc/init.d/* 2>/dev/null || true
           echo "✅ files/ 已合并进 openwrt/files/，将随固件编译"
           find openwrt/files -type f | sed 's/^/    /'
         else
@@ -123,6 +124,7 @@ jobs:
           CONFIG_DEFAULT_gre CONFIG_PACKAGE_gre \
           CONFIG_DEFAULT_kmod-gre CONFIG_PACKAGE_kmod-gre \
           CONFIG_DEFAULT_kmod-gre6 CONFIG_PACKAGE_kmod-gre6 \
+          CONFIG_DEFAULT_kmod-pptp CONFIG_PACKAGE_kmod-pptp \
           CONFIG_DEFAULT_luci-proto-gre CONFIG_PACKAGE_luci-proto-gre \
           CONFIG_PACKAGE_kmod-erspan CONFIG_PACKAGE_erspan; do
           disable "$p"
@@ -130,6 +132,9 @@ jobs:
         make defconfig
         if grep -E '^(CONFIG_.*(wireguard|WIREGUARD)|CONFIG_(DEFAULT|PACKAGE)_luci-(theme|app)-design)=[ym]$' .config; then
           echo "::error::.config 中仍有 WireGuard 或 design 主题被启用"; exit 1
+        fi
+        if grep -E '^CONFIG_PACKAGE_kmod-(gre|gre6|pptp|erspan)=y$' .config; then
+          echo "::error::.config 中仍有 GRE/ERSPAN 内核模块被启用"; exit 1
         fi
 
         # ---- ccache ----
