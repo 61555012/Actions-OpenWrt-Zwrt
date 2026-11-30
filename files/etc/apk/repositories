@@ -1,8 +1,11 @@
-# apk 软件源统一放在 /etc/apk/repositories.d/distfeeds.list
-#
-# 本文件故意只保留注释：同一个源被两个文件重复引用会读两遍，
-# 而这里的旧写法（以目录结尾）会让 apk 再拼一层 <arch>/APKINDEX.tar.gz → 404，
+# apk 软件源（aarch64_cortex-a53）
+# 注意: 每条源必须直接指向 packages.adb 文件。
+# 写成目录形式时，apk 会再拼一层 <arch>/APKINDEX.tar.gz → 404，
 # 表现为 wget: exited with error 8 / unexpected end of file。
-#
-# 若只想用这个文件，请把 distfeeds.list 里以 packages.adb 结尾的 5 行复制过来，
-# 并清空 distfeeds.list。
+# 与 /etc/apk/repositories.d/distfeeds.list 内容保持一致。
+
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/base/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/luci/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/packages/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/routing/packages.adb
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/telephony/packages.adb
