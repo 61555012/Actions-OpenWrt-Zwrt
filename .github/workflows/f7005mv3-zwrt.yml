@@ -104,15 +104,33 @@ jobs:
         cd openwrt
         make defconfig
 
-        # ---- 强制校验/修正: Argon 开启, WireGuard/GRE/ERSPAN 关闭 ----
+        # ---- 强制校验/修正: Argon 开启, WireGuard/GRE/ERSPAN/design 关闭 ----
         enable() { grep -q "^$1=y" .config || { sed -i "/^# $1 is not set/d" .config; echo "$1=y" >> .config; }; }
         disable() { sed -i "/^$1=/d" .config; grep -q "^# $1 is not set" .config || echo "# $1 is not set" >> .config; }
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
-        for p in CONFIG_PACKAGE_kmod-wireguard CONFIG_PACKAGE_luci-proto-wireguard CONFIG_PACKAGE_wireguard-tools CONFIG_PACKAGE_gre CONFIG_PACKAGE_kmod-gre CONFIG_PACKAGE_kmod-gre6 CONFIG_PACKAGE_luci-proto-gre CONFIG_PACKAGE_kmod-erspan CONFIG_PACKAGE_erspan; do
+        for p in \
+          CONFIG_DEFAULT_luci-theme-design CONFIG_PACKAGE_luci-theme-design \
+          CONFIG_DEFAULT_luci-app-design-config CONFIG_PACKAGE_luci-app-design-config \
+          CONFIG_DEFAULT_kmod-wireguard CONFIG_PACKAGE_kmod-wireguard \
+          CONFIG_DEFAULT_luci-proto-wireguard CONFIG_PACKAGE_luci-proto-wireguard \
+          CONFIG_DEFAULT_wireguard-tools CONFIG_PACKAGE_wireguard-tools \
+          CONFIG_DEFAULT_luci-app-wireguard CONFIG_PACKAGE_luci-app-wireguard \
+          CONFIG_DEFAULT_rpcd-mod-wireguard CONFIG_PACKAGE_rpcd-mod-wireguard \
+          CONFIG_PACKAGE_wgsd-client CONFIG_PACKAGE_wgsd-coredns \
+          CONFIG_PACKAGE_wg-installer-client CONFIG_PACKAGE_wg-installer-server \
+          CONFIG_KERNEL_WIREGUARD \
+          CONFIG_DEFAULT_gre CONFIG_PACKAGE_gre \
+          CONFIG_DEFAULT_kmod-gre CONFIG_PACKAGE_kmod-gre \
+          CONFIG_DEFAULT_kmod-gre6 CONFIG_PACKAGE_kmod-gre6 \
+          CONFIG_DEFAULT_luci-proto-gre CONFIG_PACKAGE_luci-proto-gre \
+          CONFIG_PACKAGE_kmod-erspan CONFIG_PACKAGE_erspan; do
           disable "$p"
         done
         make defconfig
+        if grep -E '^(CONFIG_.*(wireguard|WIREGUARD)|CONFIG_(DEFAULT|PACKAGE)_luci-(theme|app)-design)=[ym]$' .config; then
+          echo "::error::.config 中仍有 WireGuard 或 design 主题被启用"; exit 1
+        fi
 
         # ---- ccache ----
         if ! grep -q '^CONFIG_CCACHE=y' .config; then
@@ -332,7 +350,7 @@ jobs:
           echo "| 源码 | $REPO_URL |"
           echo "| 分支 | $REPO_BRANCH |"
           echo "| 设备 | zte/zx279133 / zte_f7005mv3 |"
-          echo "| 主题 | Argon v3.2.0 (centered + Bing) |"
+          echo "| 主题 | Argon v3.2.0 (centered + Bing), design 主题已移除 |"
           echo "| 网络 | WireGuard/GRE/ERSPAN 已关闭, erspan0 已移除 |"
           echo "| files/ | 仓库 files/ 已编译进固件 |"
           echo "| 时间 | $(date '+%Y-%m-%d %H:%M:%S') (Shanghai) |"
