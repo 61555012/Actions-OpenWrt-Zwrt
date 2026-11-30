@@ -94,7 +94,7 @@ jobs:
         mkdir -p openwrt/files
         if [ -d files ]; then
           cp -a files/. openwrt/files/
-          chmod +x openwrt/files/etc/init.d/* 2>/dev/null || true
+          find openwrt/files -type f -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
           echo "✅ files/ 已合并进 openwrt/files/，将随固件编译"
           find openwrt/files -type f | sed 's/^/    /'
         else
@@ -111,6 +111,9 @@ jobs:
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
         for p in \
+          CONFIG_DEFAULT_cpufreq CONFIG_PACKAGE_cpufreq \
+          CONFIG_DEFAULT_luci-app-cpufreq CONFIG_PACKAGE_luci-app-cpufreq \
+          CONFIG_DEFAULT_luci-i18n-cpufreq-zh-cn CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn \
           CONFIG_DEFAULT_luci-theme-design CONFIG_PACKAGE_luci-theme-design \
           CONFIG_DEFAULT_luci-app-design-config CONFIG_PACKAGE_luci-app-design-config \
           CONFIG_DEFAULT_kmod-wireguard CONFIG_PACKAGE_kmod-wireguard \
@@ -135,6 +138,16 @@ jobs:
         fi
         if grep -E '^CONFIG_PACKAGE_kmod-(gre|gre6|pptp|erspan)=y$' .config; then
           echo "::error::.config 中仍有 GRE/ERSPAN 内核模块被启用"; exit 1
+        fi
+        if grep -E '^CONFIG_(DEFAULT|PACKAGE)_(luci-app-|luci-i18n-)?cpufreq' .config | grep -qE '=[ym]$'; then
+          echo "::error::.config 中仍有 CPU 性能调节(cpufreq) 被启用"; exit 1
+        fi
+        # ---- apk 源必须直接指向 packages.adb，否则 apk update 404 ----
+        if ! grep -q 'packages\.adb' files/etc/apk/repositories.d/distfeeds.list; then
+          echo "::error::apk 源缺少 packages.adb 结尾，apk update 会 404"; exit 1
+        fi
+        if grep -E '^CONFIG_NET_IPGRE=|^CONFIG_IPV6_GRE=' target/linux/zte/zx279133/config-* 2>/dev/null; then
+          echo "::error::内核配置仍有 GRE 符号被启用"; exit 1
         fi
 
         # ---- ccache ----
@@ -356,7 +369,7 @@ jobs:
           echo "| 分支 | $REPO_BRANCH |"
           echo "| 设备 | zte/zx279133 / zte_f7005mv3 |"
           echo "| 主题 | Argon v3.2.0 (centered + Bing), design 主题已移除 |"
-          echo "| 网络 | WireGuard/GRE/ERSPAN 已关闭, erspan0 已移除 |"
+          echo "| 网络 | WireGuard 已关闭; GRE/ERSPAN 源码级禁用(无 erspan0) |"
           echo "| files/ | 仓库 files/ 已编译进固件 |"
           echo "| 时间 | $(date '+%Y-%m-%d %H:%M:%S') (Shanghai) |"
         } > release.txt
