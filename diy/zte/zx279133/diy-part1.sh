@@ -50,11 +50,14 @@ else
 fi
 
 echo "    --- 校验（应只剩提示语，没有包名）---"
-if grep -nE 'kmod-gre|kmod-gre6|(^|[[:space:]])gre([[:space:]]|$)|wireguard|cpufreq|luci-theme-design|patches-7.3' \
-  target/linux/zte/zx279133/target.mk target/linux/zte/image/pon-onus.mk \
-  | grep -vE 'CROSS|upgrade|degree'; then
+if grep -nE 'kmod-gre|kmod-gre6|(^|[[:space:]])gre([[:space:]]|$)|wireguard|cpufreq|luci-theme-design' \
+  target/linux/zte/zx279133/target.mk \
+  target/linux/zte/image/pon-onus.mk \
+  target/linux/zte/image/Config.in \
+  package/kernel/linux/modules/zte.mk \
+  | grep -vE 'CROSS|upgrade|degree|描述|description'; then
   echo "    ⚠️ 上面的残留项需要人工确认"
 else
-  echo "    ✅ 默认包列表已清理干净"
+  echo "    ✅ 默认包列表 / select / DEPENDS 已清理干净"
 fi
 echo "==== [diy-part1] 完成 ===="
