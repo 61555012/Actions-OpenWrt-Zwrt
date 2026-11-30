@@ -1,0 +1,9 @@
+# ZWRT / ZTE zx279133 软件源
+# 注意: 该 target 专用源在公共镜像上不存在 (404)，已注释，避免 apk update 报
+# wget: exited with error 8 / unexpected end of file
+# https://mirrors.vsean.net/openwrt/releases/25.12.1/targets/zte/zx279133/packages
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/base
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/luci
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/packages
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/routing
+https://mirrors.vsean.net/openwrt/releases/25.12.1/packages/aarch64_cortex-a53/telephony
