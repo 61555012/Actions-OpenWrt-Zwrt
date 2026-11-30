@@ -1,0 +1,369 @@
+#
+# 基于 61555012/Actions-OpenWrt-S20P 模板改造
+# 目标源码: fxfall/ZWRT (master, ImmortalWrt 25.12.1 / Linux 7.3)
+# 机型:     ZTE ZXHN F7005MV3 (zte/zx279133, DEVICE_zte_f7005mv3)
+# 配置:     configs/zte/zx279133/f7005mv3.config
+# DIY:      diy/zte/zx279133/diy-part{1,2}.sh
+# 特性:
+#   - 根目录 files/ 自动合并进固件 (配置文件 / apk 源 / uci-defaults)
+#   - 最新 Argon 主题 + 主题设置 (v3.2.0, 登录页 centered + Bing 壁纸)
+#   - 关闭 WireGuard / GRE / ERSPAN (移除 erspan0)
+#   - 工具链缓存: actions/cache + Release(toolchain-cache) 双级缓存
+#   - 固件上传到本仓库 Releases
+#
+
+name: F7005MV3-ZWRT-25.12
+
+on:
+  repository_dispatch:
+  workflow_dispatch:
+    inputs:
+      ssh:
+        description: 'SSH 连接调试'
+        required: false
+        default: 'false'
+  schedule:
+    # 每天北京时间早上 6 点 (UTC 22:00)
+    - cron: '0 22 * * *'
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  REPO_URL: https://github.com/fxfall/ZWRT
+  REPO_BRANCH: master
+  CONFIG_FILE: configs/zte/zx279133/f7005mv3.config
+  DIY_P1_SH: diy/zte/zx279133/diy-part1.sh
+  DIY_P2_SH: diy/zte/zx279133/diy-part2.sh
+  UPLOAD_RELEASE: true
+  DEVICE_NAME: zte-f7005mv3-zwrt
+  TZ: Asia/Shanghai
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 350
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Initialization environment
+      env:
+        DEBIAN_FRONTEND: noninteractive
+      run: |
+        sudo rm -rf /etc/apt/sources.list.d/* /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+        sudo docker image prune --all --force
+        sudo -E apt-get -qq update
+        sudo -E apt-get -qq install ack antlr3 asciidoc autoconf automake autopoint binutils bison build-essential bzip2 ccache clang cmake cpio curl device-tree-compiler ecj fastjar flex gawk gettext gcc-multilib g++-multilib git gnutls-dev gperf haveged help2man intltool libc6-dev-i386 lib32gcc-s1 libelf-dev libfuse-dev libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev libncurses-dev libncursesw5-dev libpython3-dev libreadline-dev libssl-dev libtool libyaml-dev lrzsz lld llvm mkisofs msmtp ninja-build p7zip p7zip-full patch pkgconf python3 python3-pip python3-ply python3-docutils python3-pyelftools python3-setuptools qemu-utils re2c rsync scons squashfs-tools subversion swig texinfo uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev zstd
+        sudo -E apt-get -qq autoremove --purge
+        sudo -E apt-get -qq clean
+        sudo timedatectl set-timezone "$TZ"
+        sudo mkdir -p /workdir
+        sudo chown $USER:$GROUPS /workdir
+
+    - name: Clone source code
+      working-directory: /workdir
+      run: |
+        df -hT $PWD
+        git clone "$REPO_URL" -b "$REPO_BRANCH" --single-branch --depth=1 openwrt
+        ln -sf /workdir/openwrt $GITHUB_WORKSPACE/openwrt
+
+    - name: Load custom feeds / DIY part 1
+      run: |
+        chmod +x $DIY_P1_SH
+        cd openwrt
+        $GITHUB_WORKSPACE/$DIY_P1_SH
+
+    - name: Update feeds
+      run: cd openwrt && ./scripts/feeds update -a
+
+    - name: Custom packages / DIY part 2
+      run: |
+        chmod +x $DIY_P2_SH
+        cd openwrt
+        $GITHUB_WORKSPACE/$DIY_P2_SH
+
+    - name: Install feeds
+      run: cd openwrt && ./scripts/feeds install -a
+
+    - name: Load custom configuration and files
+      run: |
+        # ---- files/ 编译进固件: 合并仓库根目录 files/ 到源码 files/ ----
+        mkdir -p openwrt/files
+        if [ -d files ]; then
+          cp -a files/. openwrt/files/
+          echo "✅ files/ 已合并进 openwrt/files/，将随固件编译"
+          find openwrt/files -type f | sed 's/^/    /'
+        else
+          echo "::error::仓库根目录缺少 files/"; exit 1
+        fi
+        # ---- 载入编译配置 ----
+        [ -e $CONFIG_FILE ] && cp $CONFIG_FILE openwrt/.config || { echo "::error::缺少 $CONFIG_FILE"; exit 1; }
+        cd openwrt
+        make defconfig
+
+        # ---- 强制校验/修正: Argon 开启, WireGuard/GRE/ERSPAN 关闭 ----
+        enable() { grep -q "^$1=y" .config || { sed -i "/^# $1 is not set/d" .config; echo "$1=y" >> .config; }; }
+        disable() { sed -i "/^$1=/d" .config; grep -q "^# $1 is not set" .config || echo "# $1 is not set" >> .config; }
+        enable CONFIG_PACKAGE_luci-theme-argon
+        enable CONFIG_PACKAGE_luci-app-argon-config
+        for p in CONFIG_PACKAGE_kmod-wireguard CONFIG_PACKAGE_luci-proto-wireguard CONFIG_PACKAGE_wireguard-tools CONFIG_PACKAGE_gre CONFIG_PACKAGE_kmod-gre CONFIG_PACKAGE_kmod-gre6 CONFIG_PACKAGE_luci-proto-gre CONFIG_PACKAGE_kmod-erspan CONFIG_PACKAGE_erspan; do
+          disable "$p"
+        done
+        make defconfig
+
+        # ---- ccache ----
+        if ! grep -q '^CONFIG_CCACHE=y' .config; then
+          if grep -qE '^[[:space:]]*config[[:space:]]+CCACHE$' Config-build.in 2>/dev/null; then
+            echo 'CONFIG_CCACHE=y' >> .config
+            make defconfig
+          fi
+        fi
+        grep -q '^CONFIG_CCACHE=y' .config && echo "✅ CONFIG_CCACHE 已启用" || echo "::warning::CONFIG_CCACHE 未生效"
+
+    - name: Verify target device
+      run: |
+        cd openwrt
+        echo "===== .config 目标相关行 ====="
+        grep -E '^CONFIG_TARGET_(BOARD|SUBTARGET|ARCH_PACKAGES|PROFILE|zte_zx279133_DEVICE)' .config || true
+        DEV=$(grep -E '^CONFIG_TARGET_zte_zx279133_DEVICE_[a-z0-9_]+=y$' .config | sed -r 's/^CONFIG_TARGET_zte_zx279133_DEVICE_(.*)=y/\1/' | head -1)
+        BOARD=$(grep '^CONFIG_TARGET_BOARD=' .config | cut -d'"' -f2)
+        SUB=$(grep '^CONFIG_TARGET_SUBTARGET=' .config | cut -d'"' -f2)
+        echo "board=$BOARD subtarget=$SUB device=$DEV"
+        if [ "$BOARD" != "zte" ] || [ "$SUB" != "zx279133" ] || [ "$DEV" != "zte_f7005mv3" ]; then
+          echo "❌ 目标机型不符: 期望 zte/zx279133/zte_f7005mv3, 实际 $BOARD/$SUB/$DEV"
+          exit 1
+        fi
+        echo "✅ 目标机型校验通过: zte/zx279133/zte_f7005mv3"
+
+    - name: Generate toolchain cache key
+      id: cache-key
+      run: |
+        cd openwrt
+        TARGET=$(grep '^CONFIG_TARGET_BOARD=' .config | cut -d'"' -f2)
+        SUBTARGET=$(grep '^CONFIG_TARGET_SUBTARGET=' .config | cut -d'"' -f2)
+        TOOLS_HASH=$(find tools toolchain -type f \( -name "Makefile" -o -name "*.mk" \) \
+          -exec md5sum {} + 2>/dev/null | sort | md5sum | cut -d' ' -f1)
+        echo "CACHE_KEY=toolchain-${TARGET}-${SUBTARGET}-${TOOLS_HASH:0:16}" >> $GITHUB_OUTPUT
+        echo "CACHE_PREFIX=toolchain-${TARGET}-${SUBTARGET}" >> $GITHUB_OUTPUT
+        echo "CACHE_TAG=25.12-zte-zx279133" >> $GITHUB_OUTPUT
+        echo "DL_KEY=dl2-25.12-zte-zx279133-$(date -u +%Y%m)" >> $GITHUB_OUTPUT
+        echo "CC_KEY=ccache-25.12-zte-zx279133-$(date -u +%G-W%V)" >> $GITHUB_OUTPUT
+
+    - name: Restore toolchain (actions/cache)
+      uses: actions/cache/restore@v4
+      id: cache-restore
+      with:
+        path: |
+          /workdir/openwrt/staging_dir/host*
+          /workdir/openwrt/staging_dir/tool*
+        key: ${{ steps.cache-key.outputs.CACHE_KEY }}
+
+    - name: Restore toolchain (Release backup)
+      if: steps.cache-restore.outputs.cache-hit != 'true'
+      id: release-restore
+      continue-on-error: true
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        cd openwrt
+        KEY="${{ steps.cache-key.outputs.CACHE_KEY }}"
+        ASSET="${KEY}.tzst"
+        if ! gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          echo "restored=false" >> $GITHUB_OUTPUT
+          echo "toolchain-cache 不存在, 首次运行"
+          exit 0
+        fi
+        if gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -qx "$ASSET"; then
+          gh release download toolchain-cache --repo "$GITHUB_REPOSITORY" -p "$ASSET" -D .
+          if [ -e "$ASSET" ]; then
+            tar -I unzstd -xf "$ASSET" || tar -xf "$ASSET"
+            rm -f "$ASSET"
+            echo "restored=true" >> $GITHUB_OUTPUT
+          else
+            echo "restored=false" >> $GITHUB_OUTPUT
+          fi
+        else
+          echo "restored=false" >> $GITHUB_OUTPUT
+        fi
+
+    - name: Handle toolchain
+      id: toolchain
+      run: |
+        cd openwrt
+        if [ "${{ steps.cache-restore.outputs.cache-hit }}" = "true" ]; then
+          echo "actions/cache 命中, 跳过工具链编译"
+          echo "save_cache=false" >> $GITHUB_OUTPUT
+          echo "save_release=false" >> $GITHUB_OUTPUT
+        elif [ "${{ steps.release-restore.outputs.restored }}" = "true" ]; then
+          echo "Release 缓存命中, 回写 actions/cache"
+          echo "save_cache=true" >> $GITHUB_OUTPUT
+          echo "save_release=false" >> $GITHUB_OUTPUT
+        else
+          echo "无缓存, 开始编译工具链..."
+          make tools/install -j$(nproc) || make tools/install -j1 V=s
+          make toolchain/install -j$(nproc) || make toolchain/install -j1 V=s
+          echo "save_cache=true" >> $GITHUB_OUTPUT
+          echo "save_release=true" >> $GITHUB_OUTPUT
+        fi
+        sed -i 's/ $(tool.*\/stamp-compile)//' Makefile
+        if grep -q '^CONFIG_CCACHE=y' .config 2>/dev/null; then
+          if [ ! -x staging_dir/host/bin/ccache ]; then
+            make tools/ccache/install -j$(nproc) >/dev/null 2>&1 || true
+          fi
+          if [ -x staging_dir/host/bin/ccache ]; then
+            mkdir -p .ccache
+            staging_dir/host/bin/ccache --max-size=1G || true
+            staging_dir/host/bin/ccache --version | head -1
+          else
+            echo "::warning::host ccache 不可用, 回退关闭"
+            sed -i '/^CONFIG_CCACHE/d' .config
+            echo '# CONFIG_CCACHE is not set' >> .config
+            make defconfig
+          fi
+        fi
+
+    - name: Save toolchain (actions/cache)
+      uses: actions/cache/save@v4
+      if: steps.toolchain.outputs.save_cache == 'true'
+      with:
+        path: |
+          /workdir/openwrt/staging_dir/host*
+          /workdir/openwrt/staging_dir/tool*
+        key: ${{ steps.cache-key.outputs.CACHE_KEY }}
+
+    - name: Save toolchain (Release backup)
+      if: steps.toolchain.outputs.save_release == 'true'
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        cd openwrt
+        KEY="${{ steps.cache-key.outputs.CACHE_KEY }}"
+        PREFIX="${{ steps.cache-key.outputs.CACHE_PREFIX }}"
+        tar -I zstdmt -cf "${KEY}.tzst" staging_dir/host* staging_dir/tool*
+        ls -lh "${KEY}.tzst"
+        if ! gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          gh release create toolchain-cache --repo "$GITHUB_REPOSITORY" --title "Toolchain Cache" --notes "自动生成的工具链缓存, 请勿删除" --latest=false
+        fi
+        gh release view toolchain-cache --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep "^${PREFIX}" | while read -r old; do
+          echo "删除旧缓存: $old"
+          gh release delete-asset toolchain-cache "$old" --repo "$GITHUB_REPOSITORY" -y 2>/dev/null || true
+        done
+        gh release upload toolchain-cache "${KEY}.tzst" --repo "$GITHUB_REPOSITORY" --clobber
+        rm -f "${KEY}.tzst"
+
+    - name: SSH connection to Actions
+      uses: mxschmitt/action-tmate@v3
+      if: github.event.inputs.ssh == 'true'
+
+    - name: Restore dl cache
+      uses: actions/cache@v4
+      id: dl-cache
+      with:
+        path: /workdir/openwrt/dl
+        key: ${{ steps.cache-key.outputs.DL_KEY }}
+        restore-keys: |
+          dl2-25.12-zte-zx279133-
+
+    - name: Restore ccache
+      uses: actions/cache@v4
+      id: ccache-cache
+      with:
+        path: /workdir/openwrt/.ccache
+        key: ${{ steps.cache-key.outputs.CC_KEY }}
+        restore-keys: |
+          ccache-25.12-zte-zx279133-
+
+    - name: Report cache state
+      run: |
+        cd openwrt
+        echo "dl 命中: ${{ steps.dl-cache.outputs.cache-hit }} / ccache 命中: ${{ steps.ccache-cache.outputs.cache-hit }}"
+        du -sh dl 2>/dev/null || echo "dl 尚不存在"
+        du -sh .ccache 2>/dev/null || echo ".ccache 尚不存在"
+        df -hT / | tail -1
+
+    - name: Download package
+      run: |
+        cd openwrt
+        make download -j8 || make download -j1 V=s
+        find dl -maxdepth 1 -size -1024c -exec rm -f {} \;
+
+    - name: Compile the firmware
+      id: compile
+      run: |
+        cd openwrt
+        echo "$(nproc) thread compile"
+        make -j$(nproc) || make -j1 || make -j1 V=s
+        echo "status=success" >> $GITHUB_OUTPUT
+        grep '^CONFIG_TARGET.*DEVICE.*=y' .config | sed -r 's/.*DEVICE_(.*)=y/\1/' > DEVICE_NAME
+        if [ ! -s DEVICE_NAME ]; then
+          echo "::error::目标设备丢失, 不发布固件"; exit 1
+        fi
+        echo "DEVICE_SUFFIX=_$(head -1 DEVICE_NAME)" >> $GITHUB_ENV
+        echo "FILE_DATE=_$(date +"%Y%m%d%H%M")" >> $GITHUB_ENV
+
+    - name: Organize files
+      id: organize
+      if: success() && env.UPLOAD_RELEASE == 'true'
+      run: |
+        cd openwrt/bin/targets/*/*
+        rm -rf packages
+        BIG=$(find . -maxdepth 1 -type f -size +5M | head -1)
+        if [ -z "$BIG" ]; then
+          echo "::error::固件目录里没有大于 5MB 的镜像, 拒绝发布"; ls -lh; exit 1
+        fi
+        echo "镜像: $BIG"
+        echo "FIRMWARE=$PWD" >> $GITHUB_ENV
+        echo "status=success" >> $GITHUB_OUTPUT
+
+    - name: Generate release tag
+      id: tag
+      if: success() && env.UPLOAD_RELEASE == 'true'
+      run: |
+        echo "release_tag=${DEVICE_NAME}${DEVICE_SUFFIX}-$(date +"%Y.%m.%d-%H%M")" >> $GITHUB_OUTPUT
+        {
+          echo "## ZTE F7005MV3 固件 (fxfall/ZWRT 25.12.1)"
+          echo ""
+          echo "| 项目 | 详情 |"
+          echo "|------|------|"
+          echo "| 源码 | $REPO_URL |"
+          echo "| 分支 | $REPO_BRANCH |"
+          echo "| 设备 | zte/zx279133 / zte_f7005mv3 |"
+          echo "| 主题 | Argon v3.2.0 (centered + Bing) |"
+          echo "| 网络 | WireGuard/GRE/ERSPAN 已关闭, erspan0 已移除 |"
+          echo "| files/ | 仓库 files/ 已编译进固件 |"
+          echo "| 时间 | $(date '+%Y-%m-%d %H:%M:%S') (Shanghai) |"
+        } > release.txt
+
+    - name: Upload firmware to release
+      uses: softprops/action-gh-release@v2
+      if: success() && steps.tag.outputs.status == 'success'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        tag_name: ${{ steps.tag.outputs.release_tag }}
+        body_path: release.txt
+        files: |
+          ${{ env.FIRMWARE }}/*.bin
+          ${{ env.FIRMWARE }}/*.img.gz
+          ${{ env.FIRMWARE }}/*.manifest
+          ${{ env.FIRMWARE }}/*.tar.gz
+
+    - name: Delete workflow runs
+      uses: Mattraks/delete-workflow-runs@v2
+      with:
+        token: ${{ secrets.GITHUB_TOKEN }}
+        retain_days: 1
+        keep_minimum_runs: 5
+
+    - name: Remove old releases
+      uses: dev-drprasad/delete-older-releases@v0.3.4
+      if: env.UPLOAD_RELEASE == 'true' && !cancelled()
+      with:
+        keep_latest: 5
+        delete_tags: true
+        delete_tag_pattern: '^zte-f7005mv3-zwrt-'
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
