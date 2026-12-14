@@ -1,6 +1,6 @@
 #
 # 基于 61555012/Actions-OpenWrt-S20P 模板改造
-# 目标源码: fxfall/ZWRT (master, ImmortalWrt 25.12.1 / Linux 7.3)
+# 目标源码: fxfall/ZWRT (next, ImmortalWrt 25.12 / Linux 7.3)
 # 机型:     ZTE ZXHN F7005MV3 (zte/zx279133, DEVICE_zte_f7005mv3)
 # 配置:     configs/zte/zx279133/f7005mv3.config
 # DIY:      diy/zte/zx279133/diy-part{1,2}.sh
@@ -8,6 +8,7 @@
 #   - 根目录 files/ 自动合并进固件 (配置文件 / apk 源 / uci-defaults)
 #   - 最新 Argon 主题 + 主题设置 (v3.2.0, 登录页 centered + Bing 壁纸)
 #   - 关闭 WireGuard / GRE / ERSPAN (移除 erspan0)
+#   - 启用 CPU 调频 (cpufreq + luci-app-cpufreq)
 #   - 工具链缓存: actions/cache + Release(toolchain-cache) 双级缓存
 #   - 固件上传到本仓库 Releases
 #
@@ -32,7 +33,7 @@ permissions:
 
 env:
   REPO_URL: https://github.com/fxfall/ZWRT
-  REPO_BRANCH: master
+  REPO_BRANCH: next
   CONFIG_FILE: configs/zte/zx279133/f7005mv3.config
   DIY_P1_SH: diy/zte/zx279133/diy-part1.sh
   DIY_P2_SH: diy/zte/zx279133/diy-part2.sh
@@ -125,9 +126,6 @@ jobs:
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
         for p in \
-          CONFIG_DEFAULT_cpufreq CONFIG_PACKAGE_cpufreq \
-          CONFIG_DEFAULT_luci-app-cpufreq CONFIG_PACKAGE_luci-app-cpufreq \
-          CONFIG_DEFAULT_luci-i18n-cpufreq-zh-cn CONFIG_PACKAGE_luci-i18n-cpufreq-zh-cn \
           CONFIG_DEFAULT_luci-theme-design CONFIG_PACKAGE_luci-theme-design \
           CONFIG_DEFAULT_luci-app-design-config CONFIG_PACKAGE_luci-app-design-config \
           CONFIG_DEFAULT_kmod-wireguard CONFIG_PACKAGE_kmod-wireguard \
@@ -153,9 +151,10 @@ jobs:
         if grep -E '^CONFIG_PACKAGE_kmod-(gre|gre6|pptp|erspan)=y$' .config; then
           echo "::error::.config 中仍有 GRE/ERSPAN 内核模块被启用"; exit 1
         fi
-        if grep -E '^CONFIG_(DEFAULT|PACKAGE)_(luci-app-|luci-i18n-)?cpufreq' .config | grep -qE '=[ym]$'; then
-          echo "::error::.config 中仍有 CPU 性能调节(cpufreq) 被启用"; exit 1
-        fi
+        for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq; do
+          grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，cpufreq 未启用"; exit 1; }
+        done
+        echo "✅ cpufreq / luci-app-cpufreq 已在 .config 中启用"
         # ---- apk 源必须直接指向 packages.adb，否则 apk update 404 ----
         if ! grep -q 'packages\.adb' files/etc/apk/repositories.d/distfeeds.list; then
           echo "::error::apk 源缺少 packages.adb 结尾，apk update 会 404"; exit 1

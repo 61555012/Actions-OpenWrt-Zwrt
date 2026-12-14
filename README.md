@@ -19,13 +19,13 @@
 
 | 项目 | 说明 |
 |---|---|
-| 源码 | `fxfall/ZWRT`，分支 `master` |
+| 源码 | `fxfall/ZWRT`，分支 `next` |
 | 配置 | `configs/zte/zx279133/f7005mv3.config`（由桌面 `.config` 精简生成） |
 | 主题 | Argon **v3.2.0**（最新 release）+ `luci-app-argon-config` 主题设置 |
 | 主题默认值 | 登录页样式 `centered`、在线壁纸来源 `bing` |
 | WireGuard | 全部取消勾选（`kmod-wireguard` / `luci-proto-wireguard` / `wireguard-tools` 等） |
 | erspan0 | **源码级关闭**：`diy-part1.sh` 把 `target/linux/zte/zx279133/config-*` 里的 `CONFIG_NET_IPGRE` / `CONFIG_NET_IPGRE_DEMUX` / `CONFIG_IPV6_GRE` 置为 `not set`，不编译 `ip_gre`/`ip6_gre`，不再出现 `erspan0`；不使用任何开机脚本 |
-| CPU 性能调节 | 移除 `cpufreq` 与 `luci-app-cpufreq`（配置 + 工作流断言双重保证） |
+| CPU 性能调节 | 启用 `cpufreq` 与 `luci-app-cpufreq`（系统 → CPU Freq 可调频） |
 | 包签名校验 | 关闭：`files/etc/apk/config` 写入 `allow-untrusted`；`files/etc/opkg.conf` 写入 `option check_signature 0` |
 | apk 源 | `files/etc/apk/repositories.d/distfeeds.list` 每条源**直接指向 `packages.adb`**（写成目录会被 apk 再拼 `<arch>/APKINDEX.tar.gz` → 404）；不存在的 `targets/zte/zx279133` 源已注释 |
 | files/ | 仓库根目录 `files/` 在构建时合并进 `openwrt/files/`，**随固件编译** |

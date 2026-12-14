@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""源码级移除 ZWRT zte/zx279133 目标强制选中的 GRE / WireGuard / cpufreq / design。
+"""源码级移除 ZWRT zte/zx279133 目标强制选中的 GRE / WireGuard / design。
 
 为什么需要这个脚本：
   OpenWrt 里被 `select` 的符号，在 .config 写 "# xxx is not set" 会被 make defconfig
@@ -23,11 +23,10 @@ PON_ONUS_MK = Path('target/linux/zte/image/pon-onus.mk')
 IMAGE_CONFIG_IN = Path('target/linux/zte/image/Config.in')
 ZTE_MODULES_MK = Path('package/kernel/linux/modules/zte.mk')
 
-# 1) SoC 级 DEFAULT_PACKAGES 移除：GRE / WireGuard / CPU 调频
+# 1) SoC 级 DEFAULT_PACKAGES 移除：GRE / WireGuard
 REMOVE_TARGET_DEFAULT = {
     'kmod-gre', 'kmod-gre6', 'gre', 'luci-proto-gre',
     'kmod-wireguard', 'wireguard-tools', 'luci-proto-wireguard',
-    'cpufreq', 'luci-app-cpufreq', 'luci-i18n-cpufreq-zh-cn',
 }
 
 # 2) 机型公共包列表移除：design 主题（保留 bootstrap 作为兜底）

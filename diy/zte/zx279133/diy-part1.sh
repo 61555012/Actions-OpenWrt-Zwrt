@@ -2,7 +2,7 @@
 # DIY part 1: 在 feeds update 之前执行
 # 作用:
 #   1. 源码级关闭 GRE / ERSPAN 内核符号，让 ip_gre / ip6_gre 不再编译，erspan0 不会再被创建
-#   2. 从目标默认包列表里删除 GRE / WireGuard / cpufreq / design 主题
+#   2. 从目标默认包列表里删除 GRE / WireGuard / design 主题（cpufreq 保留）
 #      （这些包在 DEFAULT_PACKAGES / DEVICE_PACKAGES 里被 select，
 #        只在 .config 里写 "is not set" 会被 make defconfig 重新打开）
 set -e
@@ -31,7 +31,7 @@ if [ "$found" = "0" ]; then
 fi
 echo "    ✅ GRE/ERSPAN 内核符号已置为 not set"
 
-echo "==== [diy-part1] 从默认包列表移除 GRE / WireGuard / cpufreq / design ===="
+echo "==== [diy-part1] 从默认包列表移除 GRE / WireGuard / design ===="
 PY=$(command -v python3 || command -v python || true)
 if [ -n "$PY" ]; then
   "$PY" "$DIR/patch-defaults.py"
@@ -40,8 +40,7 @@ else
   TM=target/linux/zte/zx279133/target.mk
   if [ -f "$TM" ]; then
     for p in kmod-gre kmod-gre6 gre luci-proto-gre \
-             kmod-wireguard wireguard-tools luci-proto-wireguard \
-             cpufreq luci-app-cpufreq luci-i18n-cpufreq-zh-cn; do
+             kmod-wireguard wireguard-tools luci-proto-wireguard; do
       sed -i "/^[[:space:]]*${p}[[:space:]]*\\\\\{0,1\}$/d" "$TM" || true
     done
   fi
@@ -50,7 +49,7 @@ else
 fi
 
 echo "    --- 校验（应只剩提示语，没有包名）---"
-if grep -nE 'kmod-gre|kmod-gre6|(^|[[:space:]])gre([[:space:]]|$)|wireguard|cpufreq|luci-theme-design' \
+if grep -nE 'kmod-gre|kmod-gre6|(^|[[:space:]])gre([[:space:]]|$)|wireguard|luci-theme-design' \
   target/linux/zte/zx279133/target.mk \
   target/linux/zte/image/pon-onus.mk \
   target/linux/zte/image/Config.in \
