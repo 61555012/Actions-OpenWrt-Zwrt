@@ -125,7 +125,10 @@ jobs:
         disable() { sed -i "/^$1=/d" .config; grep -q "^# $1 is not set" .config || echo "# $1 is not set" >> .config; }
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
+        enable CONFIG_PACKAGE_luci-app-oaf-lite
         for p in \
+          CONFIG_PACKAGE_luci-app-upnp CONFIG_PACKAGE_miniupnpd-nftables \
+          CONFIG_PACKAGE_luci-i18n-upnp-zh-cn \
           CONFIG_DEFAULT_luci-theme-design CONFIG_PACKAGE_luci-theme-design \
           CONFIG_DEFAULT_luci-app-design-config CONFIG_PACKAGE_luci-app-design-config \
           CONFIG_DEFAULT_kmod-wireguard CONFIG_PACKAGE_kmod-wireguard \
@@ -151,6 +154,11 @@ jobs:
         if grep -E '^CONFIG_PACKAGE_kmod-(gre|gre6|pptp|erspan)=y$' .config; then
           echo "::error::.config 中仍有 GRE/ERSPAN 内核模块被启用"; exit 1
         fi
+        if grep -E '^(CONFIG_PACKAGE_(luci-app-upnp|miniupnpd-nftables|luci-i18n-upnp-zh-cn))=[ym]$' .config; then
+          echo "::error::.config 中仍有 UPnP 被启用"; exit 1
+        fi
+        grep -qE '^CONFIG_PACKAGE_luci-app-oaf-lite=[ym]$' .config || { echo "::error::luci-app-oaf-lite 未启用"; exit 1; }
+        echo "✅ OAF 用户列表已启用 / UPnP 已禁用"
         for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq; do
           grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，cpufreq 未启用"; exit 1; }
         done

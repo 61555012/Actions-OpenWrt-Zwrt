@@ -46,3 +46,14 @@ else
 fi
 
 echo "==== [diy-part2] 完成 ====="
+
+echo "==== [diy-part2] OAF 用户列表插件 (luci-app-oaf-lite) ====="
+OAF_SRC="$GITHUB_WORKSPACE/package/luci-app-oaf-lite"
+if [ -d "$OAF_SRC" ]; then
+  rm -rf package/luci-app-oaf-lite
+  cp -a "$OAF_SRC" package/luci-app-oaf-lite
+  echo "    ✅ luci-app-oaf-lite 已放入 package/（C 采样器，页面/配置由 files/ 提供）"
+else
+  echo "::error::缺少 $OAF_SRC（luci-app-oaf-lite 包目录）"; exit 1
+fi
+echo "==== [diy-part2] 完成 ====="

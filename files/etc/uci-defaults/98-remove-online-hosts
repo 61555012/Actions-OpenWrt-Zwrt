@@ -1,0 +1,25 @@
+#!/bin/sh
+# 主页「在线主机」整体移除（前端 + 后端）。
+#
+# 前端：include/40_dhcp.js 卡片视图（主页 status/index.js 动态扫描 include
+# 目录，文件删除后卡片自然消失）；tools/clienttraffic.js 只有它引用。
+# 后端：rpcd ucode 插件 luci.client-limits（settings/list/counts/arp，
+# counts 是逐 IP conntrack 查询，CPU 大户）、配套二进制 zte-client-limits、
+# 开机一次性回放脚本 client-limits。
+# uci-defaults 在 rpcd 启动前执行，插件文件删除后对象不会注册。
+#
+# 保留共享后端：getDHCPLeases / fingerprint / statuscache / zte_mesh
+# （DHCP 配置页、路由页、主页其余卡片仍在用）。
+rm -f /www/luci-static/resources/view/status/include/40_dhcp.js
+rm -f /www/luci-static/resources/tools/clienttraffic.js
+rm -f /usr/share/rpcd/ucode/luci.client-limits
+rm -f /usr/sbin/zte-client-limits
+rm -f /etc/init.d/client-limits /etc/rc.d/S99client-limits
+
+# 采集器 OUI 客户端库（luciOUI + uci('oui') + fingerprint 链路）。
+# OAF 图标库（vendors-d337209f8c00.json + 厂商 svg，OAF 用户列表页与
+# /www/luci-static/resources/oui 其余文件共用）保留。
+rm -f /www/luci-static/resources/oui/oui.js
+
+rm -f /tmp/luci-indexcache* 2>/dev/null
+exit 0

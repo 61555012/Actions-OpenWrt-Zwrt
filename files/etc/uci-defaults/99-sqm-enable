@@ -1,0 +1,8 @@
+#!/bin/sh
+# SQM（NPU 硬件队列）默认打开。
+# 包内默认配置是 enabled=0，这里在首启改为 enabled=1 并启用服务；
+# 带宽限值保持包默认（upload/download=0 表示不限速，profile=smart）。
+uci -q set sqm-npu.wan.enabled=1
+uci -q commit sqm-npu
+/etc/init.d/sqm-npu enable 2>/dev/null
+exit 0

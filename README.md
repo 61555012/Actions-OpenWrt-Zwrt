@@ -29,6 +29,10 @@
 | 包签名校验 | 关闭：`files/etc/apk/config` 写入 `allow-untrusted`；`files/etc/opkg.conf` 写入 `option check_signature 0` |
 | apk 源 | `files/etc/apk/repositories.d/distfeeds.list` 每条源**直接指向 `packages.adb`**（写成目录会被 apk 再拼 `<arch>/APKINDEX.tar.gz` → 404）；不存在的 `targets/zte/zx279133` 源已注释 |
 | files/ | 仓库根目录 `files/` 在构建时合并进 `openwrt/files/`，**随固件编译** |
+| OAF 用户列表 | `package/luci-app-oaf-lite`（C 采样器 `/usr/bin/oaf-lite`）+ `files/` 叠加层（LuCI 前端、oaf.db、574 规则特征库、oaf_live 快通道）；`backend npu`（mac-snap 计数），`diy-part2.sh` 在编译前把包复制进源码 |
+| 主页在线主机 | **整体移除（前端+后端）**：`files/etc/uci-defaults/98-remove-online-hosts` 首启删除 `40_dhcp.js` / `clienttraffic.js` / `luci.client-limits`（rpcd ubus） / `zte-client-limits` / `client-limits` init 脚本；同时删除采集器 OUI 库 `oui.js`（OAF 图标库保留） |
+| UPnP | **移除**：构建配置不选 `luci-app-upnp` / `miniupnpd-nftables` / `luci-i18n-upnp-zh-cn`（workflow 强制校验），`files/etc/uci-defaults/97-remove-upnp` 兜底清理残留 |
+| SQM(NPU) | **默认打开**：`files/etc/uci-defaults/99-sqm-enable` 首启 `sqm-npu.wan.enabled=1` 并启用服务 |
 | 工具链缓存 | `actions/cache` + Release(`toolchain-cache`) 双级缓存；另有 dl / ccache 缓存 |
 | 发布 | 编译成功后固件上传到本仓库 Releases |
 
@@ -43,8 +47,17 @@ files/                                     # 直接编译进固件
   etc/apk/repositories.d/distfeeds.list    # apk 源（必须 packages.adb 结尾）
   etc/apk/config                           # allow-untrusted（关闭签名校验）
   etc/opkg.conf                            # option check_signature 0（旧 opkg 固件）
-  etc/config/{network,firewall,pon}
+  etc/config/{network,firewall,pon,oaf-lite}
   etc/shadow
+  etc/fwxd/                                # OAF 特征库（574 规则）
+  etc/sqm-npu/oaf.db                       # 应用识别库
+  etc/uci-defaults/99-oaf-lite             # LuCI 缓存清理 + zh-cn lmo 安装
+  etc/uci-defaults/98-remove-online-hosts  # 主页在线主机（前端+后端）移除
+  etc/uci-defaults/97-remove-upnp          # UPnP 残留清理
+  etc/uci-defaults/99-sqm-enable           # SQM 默认打开
+  usr/lib/lua/luci/...                     # OAF 用户列表 LuCI 前端
+  www/luci-static/resources/{oaf,oaf_status,oui}  # OAF 图标库/页面资源
+package/luci-app-oaf-lite/                 # C 采样器包（diy-part2 复制进源码）
 ```
 
 ## 安全提醒

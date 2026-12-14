@@ -1,0 +1,14 @@
+#!/bin/sh
+# 删除 UPnP（luci-app-upnp + miniupnpd）：构建配置已不选这两个包，
+# 这里兜底清理旧固件残留，避免菜单/服务继续出现。
+/etc/init.d/miniupnpd disable 2>/dev/null
+rm -f /etc/rc.d/S94miniupnpd /etc/rc.d/K15miniupnpd 2>/dev/null
+rm -f /usr/lib/lua/luci/controller/upnp.lua 2>/dev/null
+rm -rf /usr/lib/lua/luci/view/miniupnpd 2>/dev/null
+rm -f /usr/lib/lua/luci/model/cbi/miniupnpd.lua 2>/dev/null
+rm -rf /usr/lib/lua/luci/model/cbi/miniupnpd 2>/dev/null
+rm -f /usr/share/luci/menu.d/luci-app-upnp.json 2>/dev/null
+rm -f /usr/lib/lua/luci/i18n/upnp*.lmo 2>/dev/null
+rm -f /etc/config/upnpd 2>/dev/null
+rm -f /tmp/luci-indexcache* 2>/dev/null
+exit 0
