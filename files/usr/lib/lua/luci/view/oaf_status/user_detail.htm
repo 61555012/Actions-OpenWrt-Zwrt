@@ -1326,6 +1326,15 @@
 			total += b;
 			if (appTrafficUnknown(rows[r].id, rows[r].name)) unknownBytes += b;
 		}
+		// 表头由 JS 渲染进 tbody：Argon 在手机宽度下会把 .table-titles 行
+		// 压没（主题对表格的移动端改造），静态 <th> 表头在窄屏上不可靠。
+		// 内联样式保证任何主题/宽度下都可见；样式对齐「应用时长」图的图例灰。
+		var headHtml = '<tr class="tr app-traffic-head">'
+			+ '<td class="td" style="font-weight:600;opacity:.75;">应用</td>'
+			+ '<td class="td" style="font-weight:600;opacity:.75;">上行 &uarr;</td>'
+			+ '<td class="td" style="font-weight:600;opacity:.75;">下行 &darr;</td>'
+			+ '<td class="td" style="font-weight:600;opacity:.75;">总流量</td>'
+			+ '</tr>';
 		var html = '';
 		for (var j = 0; j < rows.length; j++) {
 			var row = rows[j];
@@ -1334,7 +1343,8 @@
 				+ '<td class="td">' + formatTraffic(row.down) + '</td>'
 				+ '<td class="td">' + formatTraffic(row.up + row.down) + '</td></tr>';
 		}
-		body.innerHTML = html || '<tr class="tr"><td class="td" colspan="4">--</td></tr>';
+		body.innerHTML = rows.length ? (headHtml + html)
+			: '<tr class="tr"><td class="td" colspan="4">--</td></tr>';
 		if (note) {
 			note.textContent = total > 0
 				? '合计 ' + formatTraffic(total) + '，其中未识别 ' + formatTraffic(unknownBytes)
@@ -1781,12 +1791,6 @@
 				<div class="app-traffic-panel" style="margin-top:18px;">
 					<div style="font-weight:bold;margin-bottom:8px;">应用流量记录 · 按应用统计的今日流量（含硬件加速）</div>
 					<table class="table cbi-section-table" id="app_traffic_table">
-						<tr class="tr table-titles">
-							<th class="th">应用</th>
-							<th class="th">上行</th>
-							<th class="th">下行</th>
-							<th class="th">合计</th>
-						</tr>
 						<tbody id="app_traffic_body"><tr class="tr"><td class="td" colspan="4">--</td></tr></tbody>
 					</table>
 					<div id="app_traffic_note" style="font-size:12px;opacity:.7;margin-top:8px;"></div>
