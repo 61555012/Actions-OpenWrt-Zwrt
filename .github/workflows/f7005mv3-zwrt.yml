@@ -109,7 +109,17 @@ jobs:
         mkdir -p openwrt/files
         if [ -d files ]; then
           cp -a files/. openwrt/files/
-          find openwrt/files -type f -name '*.sh' -exec chmod +x {} + 2>/dev/null || true
+          # git 不跟踪权限位(core.filemode=false)，files/ 下所有脚本在仓库里都是 644。
+          # 必须给所有可执行脚本加 x，否则刷机后 init.d/CGI/uci-defaults 全部
+          # "Permission denied"：oaf_live 走不了精简端点->LuCI CGI 被轮询打满->登录卡死；
+          # oaf-lite 采样器起不来->stats.json 不存在->状态页数据全空。
+          find openwrt/files -type f \( \
+            -path '*/etc/init.d/*' -o \
+            -path '*/etc/uci-defaults/*' -o \
+            -path '*/etc/rc*.d/*' -o \
+            -name '*.sh' \) -exec chmod +x {} + 2>/dev/null || true
+          # www/cgi-bin 下的 CGI 无扩展名，单独加 x
+          find openwrt/files/www/cgi-bin -type f -exec chmod +x {} + 2>/dev/null || true
           echo "✅ files/ 已合并进 openwrt/files/，将随固件编译"
           find openwrt/files -type f | sed 's/^/    /'
         else
