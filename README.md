@@ -4,23 +4,29 @@
 
 ## 目标机型
 
-- **ZTE ZXHN F7005MV3**
-- Target: `zte / zx279133`
-- Profile: `DEVICE_zte_f7005mv3`
-- 架构: `aarch64_cortex-a53`
+| 机型 | Target | Profile | 说明 |
+|---|---|---|---|
+| **ZTE ZXHN F7005MV3** | `zte / zx279133` | `DEVICE_zte_f7005mv3` | ZX279133 双核 A53，无 WiFi，256 MiB SPI-NAND（16M kernel + UBI） |
+| **ZTE ZXHN G7615 V1** | `zte / zx279133` | `DEVICE_zte_g7615` | ZX279132 四核 A53，**带 WiFi MT7916**，Syzygy M6.17-OPEN `prod-single-104` 双 UBI（12M kernel + 104M rootfs + rootfs_data） |
+
+架构：`aarch64_cortex-a53`
 
 ## 工作流
 
-`.github/workflows/f7005mv3-zwrt.yml`
+| 工作流 | 机型 | 配置 | 触发 |
+|---|---|---|---|
+| `.github/workflows/f7005mv3-zwrt.yml` | F7005MV3 | `configs/zte/zx279133/f7005mv3.config` | 手动 `workflow_dispatch`、`repository_dispatch`、每天北京时间 06:00 |
+| `.github/workflows/g7615v1-zwrt.yml` | G7615 V1 | `configs/zte/zx279133/g7615v1.config` | 手动 `workflow_dispatch`、`repository_dispatch`、每天北京时间 06:30（与 F7005MV3 错峰） |
 
-触发方式：手动 `workflow_dispatch`、仓库 `repository_dispatch`、每天北京时间 06:00 定时构建。
+> G7615 V1 使用**上游 `zte_g7615` 默认模板**（3 行 seed，其余由 `make defconfig` 按上游默认补全），`DEVICE_PACKAGES` 自带 WiFi：`kmod-mt7915e`、`kmod-mt7916-firmware`、`wpad-openssl`、`zte-wlan-caldata`、`zte-meshd`、`luci-app-zte-mesh`（原生 `mac80211/mt76` + WOE 0-CPU 硬件卸载）。构建时**不写入** `files/etc/config/network` 与 `files/etc/config/pon`，沿用上游 `board.d/02_network` 与 `zte-pon-tools` 默认配置，避免带入 F7005MV3 的 VLAN 63 / PPPoE 账号 / MAC。两个工作流的工具链、dl、ccache 缓存键互相独立，Releases 清理规则也按机型前缀隔离。
 
 ## 已做的定制
 
 | 项目 | 说明 |
 |---|---|
 | 源码 | `fxfall/ZWRT`，分支 `next` |
-| 配置 | `configs/zte/zx279133/f7005mv3.config`（由桌面 `.config` 精简生成） |
+| 配置 | `configs/zte/zx279133/f7005mv3.config`（由桌面 `.config` 精简生成）；`configs/zte/zx279133/g7615v1.config`（上游 `zte_g7615` 默认模板 seed + 相同定制） |
+| WiFi（G7615 V1） | 上游默认原生 `mac80211/mt76` + WOE 0-CPU 卸载（`kmod-mt7915e` / `kmod-mt7916-firmware` / `wpad-openssl` / `zte-wlan-caldata` / `zte-meshd` / `luci-app-zte-mesh`）；workflow 强制校验这些包已启用 |
 | 主题 | Argon **v3.2.0**（最新 release）+ `luci-app-argon-config` 主题设置 |
 | 主题默认值 | 登录页样式 `centered`、在线壁纸来源 `bing` |
 | WireGuard | 全部取消勾选（`kmod-wireguard` / `luci-proto-wireguard` / `wireguard-tools` 等） |
@@ -39,10 +45,12 @@
 ## 目录结构
 
 ```
-.github/workflows/f7005mv3-zwrt.yml        # 编译工作流
-configs/zte/zx279133/f7005mv3.config       # 编译配置
-diy/zte/zx279133/diy-part1.sh              # feeds update 前
-diy/zte/zx279133/diy-part2.sh              # feeds update 后 / install 前（Argon）
+.github/workflows/f7005mv3-zwrt.yml        # F7005MV3 编译工作流
+.github/workflows/g7615v1-zwrt.yml         # G7615 V1 编译工作流（带 WiFi）
+configs/zte/zx279133/f7005mv3.config       # F7005MV3 编译配置
+configs/zte/zx279133/g7615v1.config        # G7615 V1 编译配置（上游 zte_g7615 默认模板 seed）
+diy/zte/zx279133/diy-part1.sh              # feeds update 前（两机型共用）
+diy/zte/zx279133/diy-part2.sh              # feeds update 后 / install 前（Argon，两机型共用）
 files/                                     # 直接编译进固件
   etc/apk/repositories.d/distfeeds.list    # apk 源（必须 packages.adb 结尾）
   etc/apk/config                           # allow-untrusted（关闭签名校验）
@@ -63,3 +71,4 @@ package/luci-app-oaf-lite/                 # C 采样器包（diy-part2 复制�
 ## 安全提醒
 
 `files/` 中包含 PPPoE 账号密码与 `/etc/shadow` 的 root 密码哈希。本仓库按**私有仓库**创建；如需改为公开，请先移除这些敏感文件。另：请勿在聊天中明文发送 GitHub Token，一旦发送请立即吊销并重新生成。
+> 注：G7615 V1 构建会自动排除 `files/etc/config/network` 与 `files/etc/config/pon`，不会把上述 PPPoE 账号带进 G7615 固件。
