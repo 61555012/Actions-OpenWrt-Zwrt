@@ -8,7 +8,7 @@
 #   - 根目录 files/ 自动合并进固件 (配置文件 / apk 源 / uci-defaults)
 #   - 最新 Argon 主题 + 主题设置 (v3.2.0, 登录页 centered + Bing 壁纸)
 #   - 关闭 WireGuard / GRE / ERSPAN (移除 erspan0)
-#   - 启用 CPU 调频 (cpufreq + luci-app-cpufreq)
+#   - 启用 CPU 调频 (cpufreq + luci-app-cpufreq) + NPU/CCI/NPPT 调频 (luci-app-zte-oc)
 #   - 工具链缓存: actions/cache + Release(toolchain-cache) 双级缓存
 #   - 固件上传到本仓库 Releases
 #
@@ -139,6 +139,10 @@ jobs:
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
         enable CONFIG_PACKAGE_luci-app-oaf-lite
+        # CPU/NPU 频率调节（所有机型统一装配）
+        enable CONFIG_PACKAGE_cpufreq
+        enable CONFIG_PACKAGE_luci-app-cpufreq
+        enable CONFIG_PACKAGE_luci-app-zte-oc
         for p in \
           CONFIG_PACKAGE_luci-app-upnp CONFIG_PACKAGE_miniupnpd-nftables \
           CONFIG_PACKAGE_luci-i18n-upnp-zh-cn \
@@ -172,10 +176,10 @@ jobs:
         fi
         grep -qE '^CONFIG_PACKAGE_luci-app-oaf-lite=[ym]$' .config || { echo "::error::luci-app-oaf-lite 未启用"; exit 1; }
         echo "✅ OAF 用户列表已启用 / UPnP 已禁用"
-        for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq; do
-          grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，cpufreq 未启用"; exit 1; }
+        for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq CONFIG_PACKAGE_luci-app-zte-oc; do
+          grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，CPU/NPU 调频未启用"; exit 1; }
         done
-        echo "✅ cpufreq / luci-app-cpufreq 已在 .config 中启用"
+        echo "✅ CPU/NPU 调频已启用: cpufreq + luci-app-cpufreq + luci-app-zte-oc"
         # ---- apk 源必须直接指向 packages.adb，否则 apk update 404 ----
         if ! grep -q 'packages\.adb' files/etc/apk/repositories.d/distfeeds.list; then
           echo "::error::apk 源缺少 packages.adb 结尾，apk update 会 404"; exit 1
@@ -404,6 +408,7 @@ jobs:
           echo "| 设备 | zte/zx279133 / zte_f7005mv3 |"
           echo "| 主题 | Argon v3.2.0 (centered + Bing), design 主题已移除 |"
           echo "| 网络 | WireGuard 已关闭; GRE/ERSPAN 源码级禁用(无 erspan0) |"
+          echo "| 调频 | CPU: cpufreq + luci-app-cpufreq; NPU/CCI/NPPT: luci-app-zte-oc |"
           echo "| files/ | 仓库 files/ 已编译进固件 |"
           echo "| 时间 | $(date '+%Y-%m-%d %H:%M:%S') (Shanghai) |"
         } > release.txt

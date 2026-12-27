@@ -59,4 +59,23 @@ if grep -nE 'kmod-gre|kmod-gre6|(^|[[:space:]])gre([[:space:]]|$)|wireguard|luci
 else
   echo "    ✅ 默认包列表 / select / DEPENDS 已清理干净"
 fi
+echo "==== [diy-part1] 安装 G301 机型定义（DTS + board mk）===="
+# 上游 fxfall/ZWRT next 尚未收录 ZTE ZXHN G301（ZX279132 + 1GiB DDR + MT7916），
+# 这里把本仓库 diy/zte/zx279133/g301/ 下的板级文件拷进源码：
+#   - zx279132-zte-g301.dts -> target/linux/zte/files/arch/arm64/boot/dts/zte/
+#   - zte_g301.mk           -> target/linux/zte/image/boards/community/
+# 其它机型构建也会带入该 device 定义，但只有 .config 选中 DEVICE_zte_g301 时才会编译它。
+G301_SRC="$DIR/g301"
+if [ -f "$G301_SRC/zx279132-zte-g301.dts" ] && [ -f "$G301_SRC/zte_g301.mk" ]; then
+  DTS_DIR=target/linux/zte/files/arch/arm64/boot/dts/zte
+  BOARD_DIR=target/linux/zte/image/boards/community
+  [ -d "$DTS_DIR" ] || { echo "未找到 $DTS_DIR"; exit 1; }
+  [ -d "$BOARD_DIR" ] || { echo "未找到 $BOARD_DIR"; exit 1; }
+  cp "$G301_SRC/zx279132-zte-g301.dts" "$DTS_DIR/zx279132-zte-g301.dts"
+  cp "$G301_SRC/zte_g301.mk" "$BOARD_DIR/zte_g301.mk"
+  ls -l "$DTS_DIR/zx279132-zte-g301.dts" "$BOARD_DIR/zte_g301.mk" | sed 's/^/    /'
+  echo "    ✅ G301 机型定义已安装"
+else
+  echo "    [警告] 未找到 $G301_SRC 下的 G301 板级文件，跳过（G301 工作流会失败）"
+fi
 echo "==== [diy-part1] 完成 ===="

@@ -6,11 +6,14 @@
 # DIY:      diy/zte/zx279133/diy-part{1,2}.sh（与 F7005MV3 共用）
 # 特性:
 #   - 上游默认带 WiFi: 原生 mac80211/mt76 (kmod-mt7915e + mt7916-firmware + wpad-openssl
-#     + zte-wlan-caldata + zte-meshd/luci-app-zte-mesh)，WOE 0-CPU 硬件卸载
+#     + zte-wlan-caldata)，WOE 0-CPU 硬件卸载
+#   - WiFi 组网: zmesh 套件 (luci-app-zmesh + zmeshd/zmesh-ctl/zmeshd-ir + zmesh-agent
+#     + zmesh-backhaul)；上游旧名 zte-meshd/luci-app-zte-mesh 已改名为 zmesh 系列
 #   - 根目录 files/ 合并进固件（G7615 不覆盖 network/pon，使用上游默认网络/光猫配置）
 #   - 最新 Argon 主题 + 主题设置 (v3.2.0, 登录页 centered + Bing 壁纸)
 #   - 关闭 WireGuard / GRE / ERSPAN (移除 erspan0)，移除 UPnP / 在线主机 / design 主题
-#   - 启用 CPU 调频 (cpufreq + luci-app-cpufreq)、OAF 用户列表、SQM(NPU) 默认打开
+#   - 启用 CPU 调频 (cpufreq + luci-app-cpufreq)、NPU/CCI/NPPT 调频 (luci-app-zte-oc)、
+#     OAF 用户列表、SQM(NPU) 默认打开
 #   - 工具链/下载/ccache 缓存与 F7005MV3 分开，避免并发构建互踩
 #   - 固件（含 initramfs.itb）上传到本仓库 Releases
 #
@@ -146,6 +149,14 @@ jobs:
         enable CONFIG_PACKAGE_luci-theme-argon
         enable CONFIG_PACKAGE_luci-app-argon-config
         enable CONFIG_PACKAGE_luci-app-oaf-lite
+        # CPU/NPU 频率调节（所有机型统一装配）
+        enable CONFIG_PACKAGE_cpufreq
+        enable CONFIG_PACKAGE_luci-app-cpufreq
+        enable CONFIG_PACKAGE_luci-app-zte-oc
+        # WiFi 机型：zmesh 组网套件
+        enable CONFIG_PACKAGE_luci-app-zmesh
+        enable CONFIG_PACKAGE_zmesh-agent
+        enable CONFIG_PACKAGE_zmesh-backhaul
         for p in \
           CONFIG_PACKAGE_luci-app-upnp CONFIG_PACKAGE_miniupnpd-nftables \
           CONFIG_PACKAGE_luci-i18n-upnp-zh-cn \
@@ -179,17 +190,20 @@ jobs:
         fi
         grep -qE '^CONFIG_PACKAGE_luci-app-oaf-lite=[ym]$' .config || { echo "::error::luci-app-oaf-lite 未启用"; exit 1; }
         echo "✅ OAF 用户列表已启用 / UPnP 已禁用"
-        for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq; do
-          grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，cpufreq 未启用"; exit 1; }
+        for p in CONFIG_PACKAGE_cpufreq CONFIG_PACKAGE_luci-app-cpufreq CONFIG_PACKAGE_luci-app-zte-oc; do
+          grep -qE "^$p=[ym]$" .config || { echo "::error::缺少 $p，CPU/NPU 调频未启用"; exit 1; }
         done
-        echo "✅ cpufreq / luci-app-cpufreq 已在 .config 中启用"
-        # ---- G7615 V1 带 WiFi: 上游 zte_g7615 默认装配的原生 mt76/WOE 包必须存在 ----
+        echo "✅ CPU/NPU 调频已启用: cpufreq + luci-app-cpufreq + luci-app-zte-oc"
+        # ---- G7615 V1 带 WiFi: 原生 mt76/WOE 包 + zmesh 组网套件必须存在 ----
+        # 注意: 上游 next 已把旧名 zte-meshd / luci-app-zte-mesh 改为 zmesh 系列
+        #       (zmeshd / zmesh-ctl / zmeshd-ir / luci-app-zmesh)，外加 zmesh-agent / zmesh-backhaul
         for p in kmod-mt7915e kmod-mt7916-firmware wpad-openssl \
-                 zte-wlan-caldata zte-meshd luci-app-zte-mesh; do
+                 zte-wlan-caldata luci-app-zmesh zmeshd zmesh-ctl zmeshd-ir \
+                 zmesh-agent zmesh-backhaul; do
           grep -qE "^CONFIG_PACKAGE_${p}=[ym]$" .config || {
-            echo "::error::缺少 CONFIG_PACKAGE_${p}，G7615 的 WiFi 包未装配"; exit 1; }
+            echo "::error::缺少 CONFIG_PACKAGE_${p}，G7615 的 WiFi/zmesh 包未装配"; exit 1; }
         done
-        echo "✅ WiFi 包已装配: mt7915e/mt7916-firmware/wpad-openssl/zte-wlan-caldata/zte-meshd/luci-app-zte-mesh"
+        echo "✅ WiFi+zmesh 包已装配: mt7915e/mt7916-firmware/wpad-openssl/zte-wlan-caldata + luci-app-zmesh/zmeshd/zmesh-ctl/zmeshd-ir/zmesh-agent/zmesh-backhaul"
         # ---- apk 源必须直接指向 packages.adb，否则 apk update 404 ----
         if ! grep -q 'packages\.adb' files/etc/apk/repositories.d/distfeeds.list; then
           echo "::error::apk 源缺少 packages.adb 结尾，apk update 会 404"; exit 1
@@ -350,6 +364,7 @@ jobs:
         key: ${{ steps.cache-key.outputs.DL_KEY }}
         restore-keys: |
           dl2-25.12-zte-zx279133-g7615-
+          dl2-25.12-zte-zx279133-
 
     - name: Restore ccache
       uses: actions/cache@v4
@@ -359,6 +374,7 @@ jobs:
         key: ${{ steps.cache-key.outputs.CC_KEY }}
         restore-keys: |
           ccache-25.12-zte-zx279133-g7615-
+          ccache-25.12-zte-zx279133-
 
     - name: Report cache state
       run: |
@@ -418,9 +434,10 @@ jobs:
           echo "| 设备 | ZTE ZXHN G7615 V1 (ZX279132 四核 A53) / zte/zx279133 / zte_g7615 |"
           echo "| 分区 | Syzygy M6.17-OPEN prod-single-104（kernel 12M + UBI rootfs 104M + rootfs_data） |"
           echo "| WiFi | 原生 mac80211/mt76 (kmod-mt7915e + mt7916-firmware + wpad-openssl + zte-wlan-caldata) + WOE 0-CPU 卸载 |"
+          echo "| Mesh | zmesh 套件 (luci-app-zmesh + zmeshd/zmesh-ctl/zmeshd-ir + zmesh-agent + zmesh-backhaul) |"
           echo "| 主题 | Argon v3.2.0 (centered + Bing), design 主题已移除 |"
           echo "| 网络 | WireGuard 已关闭; GRE/ERSPAN 源码级禁用(无 erspan0); UPnP/在线主机已移除 |"
-          echo "| 定制 | OAF 用户列表、cpufreq、SQM(NPU) 默认打开、apk 源/签名校验关闭、uhttpd max_requests=32 |"
+          echo "| 定制 | OAF 用户列表、CPU 调频(cpufreq+luci-app-cpufreq)、NPU/CCI/NPPT 调频(luci-app-zte-oc)、SQM(NPU) 默认打开、apk 源/签名校验关闭、uhttpd max_requests=32 |"
           echo "| files/ | 仓库 files/ 已编译进固件（network/pon 保留上游默认） |"
           echo "| 时间 | $(date '+%Y-%m-%d %H:%M:%S') (Shanghai) |"
         } > release.txt
